@@ -32,7 +32,7 @@ Open **Permissions & Scopes** and add these **user-token** scopes:
 Open **Security Settings** → **Redirect URLs** and add:
 
 ```
-https://OFFICIAL_EXTENSION_ID.chromiumapp.org/
+https://oojdaheifjhjhgdemdagaedggocickin.chromiumapp.org/
 ```
 
 You can also copy it from the extension: Lark Clipper → *Setting this up for your organization?*

@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Lark Clipper",
-  "version": "0.3.0",
+  "version": "0.3.1",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArJMsgdClhaWWBDZLtS7ZEtlx6ZL01k/5dRlK7swyTT/B93XyGJ4hqBymC4S5NrhnebFtdbfiv4GpPZ2dheClB+i0ddt4RwzrE1KENLLPUz9dY+wBykhaqbH97EXagtMDe5JEnVx97fxN4WnsQW1dc2RegdlOccIn8QYF/lwGtmTIXRNesGQ7zwQt+yPjsbpw1P+N7YN7qFdejOL3YhWTllg2FD4rDAAeQW8IRkfQafVo0DNdAxnWEarKShyC3zTgbqj0iyfomtyngrOvGC0nNbPUgUG70lZ5Zl6zUBSimS0CXneTYKEUCNVTjFj7FeIJU/nm48X4UseF0Aexg6d/FwIDAQAB",
   "description": "Clip pages, text, images and links into Lark / Feishu Docs, Base tables and Whiteboards — with date and author on every clip.",
   "homepage_url": "https://github.com/SeifAbroud/lark-clipper",
   "action": {

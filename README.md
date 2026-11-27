@@ -43,6 +43,8 @@
 
 **[Get Lark Clipper from the Chrome Web Store](https://chromewebstore.google.com/detail/OFFICIAL_EXTENSION_ID)**. It also works in Edge, Brave and Arc.
 
+> **Not on the Web Store yet?** Download `lark-clipper-vX.Y.Z.zip` from [Releases](https://github.com/SeifAbroud/lark-clipper/releases), unzip it, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the unzipped folder. Every copy has the same extension ID, so sign-in works on any computer.
+
 Then choose your path:
 
 | You are… | What to do | Time |

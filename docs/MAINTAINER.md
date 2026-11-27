@@ -6,8 +6,13 @@ Search the repo for these and replace them:
 - `OFFICIAL_EXTENSION_ID`: the Chrome Web Store ID, once you have it (README, `docs/ADMIN_SETUP.md`, `worker/wrangler.toml`)
 
 ```bash
-grep -rn "SeifAbroud\|OFFICIAL_EXTENSION_ID" --exclude-dir=.git .
+grep -rn "OFFICIAL_EXTENSION_ID" --exclude-dir=.git .
 ```
+
+## Extension ID (fixed)
+`manifest.json` contains a public `"key"`, so every copy of Lark Clipper (unpacked, GitHub release or Web Store) has the same ID: **`oojdaheifjhjhgdemdagaedggocickin`**. The matching private key (`key.pem`) is **not** in this repo; keep it safe.
+
+When you first upload to the Chrome Web Store, put `key.pem` at the root of the zip so the store keeps this ID. Remove `"key"` from the manifest in that upload if the dashboard asks you to.
 
 ## 1. Publish to the Chrome Web Store
 1. Zip the **contents** of `extension/` (manifest at the zip root), or push a tag and let the GitHub Action build it (see below).
@@ -24,9 +29,8 @@ grep -rn "SeifAbroud\|OFFICIAL_EXTENSION_ID" --exclude-dir=.git .
    - Data collected: *Authentication information* and *Website content*, used only to provide the feature and sent only to Lark/Feishu.
    - Privacy policy URL: link to `PRIVACY.md` on GitHub.
 5. Visibility: **Public**. Submit for review, which usually takes a few days. Broad host permissions can make it take longer.
-6. Once you have the store **ID**, replace `OFFICIAL_EXTENSION_ID` everywhere and push. New organizations deploying with the button then get the right `ALLOWED_EXTENSION_IDS` automatically.
+6. Once the listing is live, replace `OFFICIAL_EXTENSION_ID` (the store link in the README and admin guide) with the ID above and push.
 
-> **Your own org's existing server:** add the store ID to its `ALLOWED_EXTENSION_IDS` (keep your dev ID too). Also add `https://<STORE_ID>.chromiumapp.org/` to your Lark app's redirect URLs.
 
 ## 2. Releases
 Bump `"version"` in `extension/manifest.json`, add an entry to `CHANGELOG.md`, and push to `main`. The **Release** workflow runs the tests, creates the `vX.Y.Z` tag and a GitHub Release, and attaches `lark-clipper-vX.Y.Z.zip`. You can upload the same zip to the Chrome Web Store. You can also start it by hand: **Actions → Release → Run workflow**.

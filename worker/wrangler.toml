@@ -10,8 +10,8 @@ LARK_REGION = "lark"
 # Optional: your organization's name, shown to teammates in the extension
 ORG_NAME = ""
 # Chrome extension IDs allowed to sign in through this server (comma-separated).
-# Default = the official Lark Clipper ID from the Chrome Web Store.
-ALLOWED_EXTENSION_IDS = "OFFICIAL_EXTENSION_ID"
+# Default = the official Lark Clipper ID (fixed by the "key" in manifest.json).
+ALLOWED_EXTENSION_IDS = "oojdaheifjhjhgdemdagaedggocickin"
 
 # The App Secret is NOT stored here. Either the Deploy button asks for it
 # (from .dev.vars.example), or run:  npx wrangler secret put LARK_APP_SECRET

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+- Fixed extension ID (`oojdaheifjhjhgdemdagaedggocickin`) for every copy, so one redirect URL works for the whole team, including unpacked installs.
+- Install instructions from GitHub Releases.
+
 ## 0.3.0
 - **Base form mode:** use a table's own columns. The popup shows a form with your columns (text, number, select, multi-select, date, checkbox, person, phone, URL, attachment), pre-filled from the page.
 - The form learns where you put things and reuses that layout, including for right-click quick clips.
