@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.1
+- **Choose your clip columns:** when a Base uses clip columns, tick which ones to add and fill (URL, Content, Note, Tags, Clipped at, Clipped by, Source, Attachments). New Bases start with just URL + Content. Change it any time in ⚙︎ → **Columns**. The popup hides inputs for columns you don't use.
+
 ## 0.4.0
 - **Drafts for Base form mode:** collect several pieces from a page into one record (right-click → *Add selection / image / link / screenshot to → column*), then send. Drafts save automatically, so closing the popup loses nothing.
 - **Side panel:** the form can stay open next to the page while you collect (⇥ Panel, or it opens automatically when you add something).

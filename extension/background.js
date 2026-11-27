@@ -4,7 +4,7 @@ import { login, logout, getAuth, NotSignedInError } from './lib/auth.js';
 import { getSettings, saveSettings, clearSettings, isComplete, publicView } from './lib/settings.js';
 import { performClip } from './lib/clip.js';
 import { resolveLink, buildDestination, listBaseFields, ensureBaseFields } from './lib/destinations.js';
-import { parseTags } from './lib/format.js';
+import { parseTags, ALL_CLIP_FIELDS, DEFAULT_CLIP_FIELDS } from './lib/format.js';
 import { editableFields, FT, clipSources, draftDefaults, firstEmptyTextField, valueFromText } from './lib/columns.js';
 import { getDraft, saveDraft, clearDraft, newDraft, blobToDataUrl } from './lib/draft.js';
 import * as store from './lib/storage.js';
@@ -365,11 +365,24 @@ const handlers = {
     if (!d || d.type !== 'base') throw new Error('Not a Base destination.');
     const next = { ...d, baseMode: mode === 'columns' ? 'columns' : 'clip' };
     if (next.baseMode === 'columns') next.mapping = d.mapping || {};
-    else if (!d.fieldMap) next.fieldMap = await ensureBaseFields(d.appToken, d.tableId);
+    else if (!d.fieldMap) {
+      next.clipFields = d.clipFields || DEFAULT_CLIP_FIELDS;
+      next.fieldMap = await ensureBaseFields(d.appToken, d.tableId, next.clipFields);
+    }
     await store.updateDestination(next);
     return next;
   },
   async sendDraft({ destId }) { return sendDraft(destId); },
+  /** Choose which clip columns a "clip columns" Base uses. Missing ones are created; unticked ones are just no longer filled. */
+  async setClipFields({ id, keys }) {
+    const { destinations } = await store.getState();
+    const d = destinations.find((x) => x.id === id);
+    if (!d || d.type !== 'base') throw new Error('Not a Base destination.');
+    const clipFields = (keys || []).filter((k) => ALL_CLIP_FIELDS.includes(k));
+    const next = { ...d, clipFields, fieldMap: await ensureBaseFields(d.appToken, d.tableId, clipFields) };
+    await store.updateDestination(next);
+    return next;
+  },
   async draftAdd({ tabId, kind, field }) {
     const tab = await chrome.tabs.get(tabId);
     return addToDraft(tab, kind, field, {});

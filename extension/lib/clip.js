@@ -101,7 +101,7 @@ async function clipToBase(dest, clip, user) {
   } catch (e) {
     // Someone renamed/deleted a field: re-create the mapping once and retry.
     if (!(e instanceof LarkError) || ![1254045, 1254015, 1254060, 1254061].includes(e.code)) throw e;
-    dest = { ...dest, fieldMap: await ensureBaseFields(dest.appToken, dest.tableId) };
+    dest = { ...dest, fieldMap: await ensureBaseFields(dest.appToken, dest.tableId, dest.clipFields) };
     await lark(recordsPath, { method: 'POST', body: { fields: baseRecordFields(clip, user, dest.fieldMap, tokens) } });
   }
   return { warnings, dest };

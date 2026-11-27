@@ -135,7 +135,15 @@ export const BASE_FIELDS = [
 ];
 
 /** Decide which fields to reuse and which to create, given the table's current fields. */
-export function planBaseFields(existing) {
+export const CLIP_FIELD_LABELS = {
+  url: 'URL (page link)', content: 'Content (selected text)', note: 'Note', tags: 'Tags',
+  clippedAt: 'Clipped at (date)', clippedBy: 'Clipped by (you)', source: 'Source (website)', attachments: 'Attachments (screenshot / image)',
+};
+export const DEFAULT_CLIP_FIELDS = ['url', 'content'];
+export const ALL_CLIP_FIELDS = BASE_FIELDS.map((f) => f.key);
+
+/** `keys`: which optional clip columns to use (the title column is always used). */
+export function planBaseFields(existing, keys = ALL_CLIP_FIELDS) {
   const byName = new Map(existing.map((f) => [f.field_name.trim().toLowerCase(), f]));
   const fieldMap = {};
   const toCreate = [];
@@ -149,6 +157,7 @@ export function planBaseFields(existing) {
   }
 
   for (const spec of BASE_FIELDS) {
+    if (!keys.includes(spec.key)) continue;
     const hit = byName.get(spec.name.toLowerCase());
     if (hit && hit.type === spec.type) { fieldMap[spec.key] = hit.field_name; continue; }
     const name = hit ? `${spec.name} (clip)` : spec.name;

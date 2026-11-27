@@ -1,7 +1,7 @@
 // Turn a pasted Lark link into a clip destination.
 import { lark, listAll } from './api.js';
 import { getSettings } from './settings.js';
-import { parseLarkUrl, planBaseFields, blockPlainText, BLOCK } from './format.js';
+import { parseLarkUrl, planBaseFields, blockPlainText, BLOCK, ALL_CLIP_FIELDS, DEFAULT_CLIP_FIELDS } from './format.js';
 
 const WIKI_TYPES = { docx: 'docx', bitable: 'base', mindnote: 'mindnote', board: 'board', whiteboard: 'board', sheet: 'sheet', doc: 'legacy-doc', file: 'file' };
 
@@ -66,9 +66,9 @@ async function listDocBoards(documentId) {
 }
 
 /** Make sure the Base table has the clip fields; create any that are missing. */
-export async function ensureBaseFields(appToken, tableId) {
+export async function ensureBaseFields(appToken, tableId, keys = ALL_CLIP_FIELDS) {
   const existing = await listAll(`/open-apis/bitable/v1/apps/${appToken}/tables/${tableId}/fields`, { page_size: 100 });
-  const { fieldMap, toCreate } = planBaseFields(existing);
+  const { fieldMap, toCreate } = planBaseFields(existing, keys);
   for (const f of toCreate) {
     await lark(`/open-apis/bitable/v1/apps/${appToken}/tables/${tableId}/fields`, { method: 'POST', body: f });
   }
@@ -80,7 +80,7 @@ export async function listBaseFields(appToken, tableId) {
   return listAll(`/open-apis/bitable/v1/apps/${appToken}/tables/${tableId}/fields`, { page_size: 100 });
 }
 
-export async function buildDestination(resolved, { name, target, tableId, baseMode }) {
+export async function buildDestination(resolved, { name, target, tableId, baseMode, clipFields }) {
   const id = crypto.randomUUID();
   if (resolved.kind === 'docx' && target && target !== 'doc') {
     const board = resolved.boards.find((b) => b.id === target);
@@ -97,8 +97,9 @@ export async function buildDestination(resolved, { name, target, tableId, baseMo
       await listBaseFields(resolved.appToken, tid); // access check
       return { id, type: 'base', baseMode: 'columns', name: destName, url: resolved.url, appToken: resolved.appToken, tableId: tid, mapping: {} };
     }
-    const fieldMap = await ensureBaseFields(resolved.appToken, tid);
-    return { id, type: 'base', name: name || `${resolved.title} · ${table?.name || 'Table'}`, url: resolved.url, appToken: resolved.appToken, tableId: tid, fieldMap };
+    const keys = Array.isArray(clipFields) ? clipFields.filter((k) => ALL_CLIP_FIELDS.includes(k)) : DEFAULT_CLIP_FIELDS;
+    const fieldMap = await ensureBaseFields(resolved.appToken, tid, keys);
+    return { id, type: 'base', name: destName, url: resolved.url, appToken: resolved.appToken, tableId: tid, fieldMap, clipFields: keys };
   }
   if (resolved.kind === 'board') {
     return { id, type: 'board', name: name || resolved.title, url: resolved.url, whiteboardId: resolved.whiteboardId };

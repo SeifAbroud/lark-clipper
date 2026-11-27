@@ -1,5 +1,23 @@
 import { editableFields, skippedFields, planSources, prefillValue, valueFromText, FT } from '../lib/columns.js';
 import { getDraft, saveDraft, clearDraft, newDraft, onDraftChange } from '../lib/draft.js';
+import { CLIP_FIELD_LABELS, DEFAULT_CLIP_FIELDS, ALL_CLIP_FIELDS } from '../lib/format.js';
+
+/** Checkbox list of optional clip columns. Returns the element; read with readClipFieldBoxes(el). */
+function clipFieldBoxes(selected) {
+  const box = document.createElement('div');
+  box.className = 'clip-fields';
+  for (const key of ALL_CLIP_FIELDS) {
+    const l = document.createElement('label');
+    l.className = 'chip';
+    const cb = Object.assign(document.createElement('input'), { type: 'checkbox', value: key, checked: selected.includes(key) });
+    l.append(cb, document.createTextNode(CLIP_FIELD_LABELS[key]));
+    box.append(l);
+  }
+  return box;
+}
+const readClipFieldBoxes = (el) => [...el.querySelectorAll('input:checked')].map((c) => c.value);
+/** Clip columns a destination currently uses (older destinations used all of them). */
+const destClipFields = (d) => d.clipFields || (d.fieldMap ? ALL_CLIP_FIELDS.filter((k) => d.fieldMap[k]) : DEFAULT_CLIP_FIELDS);
 
 const $ = (id) => document.getElementById(id);
 const TYPE_ICON = { doc: '📄', base: '🗂', board: '🧩' };
@@ -174,6 +192,12 @@ async function renderFormForDest() {
   $('columns-form').hidden = !formMode;
   $('btn-clip').textContent = formMode ? 'Send to Lark' : 'Clip';
   $('btn-panel').hidden = !formMode || !IS_POPUP;
+  // "Clip columns" Base: only show inputs for the columns it fills.
+  const used = d?.type === 'base' && !formMode ? destClipFields(d) : ALL_CLIP_FIELDS;
+  $('f-note').closest('.field').hidden = !used.includes('note');
+  $('f-tags').closest('.field').hidden = !used.includes('tags');
+  $('f-selection').closest('.field').hidden = !used.includes('content');
+  $('f-shot').closest('.check').hidden = !used.includes('attachments');
   if (!formMode) return;
 
   $('columns-fields').innerHTML = '';
@@ -588,6 +612,29 @@ function renderDestList() {
         catch (e) { status($('manage-status'), e.message, 'err'); mode.disabled = false; }
       };
       extra.push(mode);
+      if (!isCols) {
+        const cols = document.createElement('button');
+        cols.textContent = 'Columns';
+        cols.title = 'Choose which clip columns to fill';
+        cols.onclick = () => {
+          const open = li.nextElementSibling?.classList.contains('clip-edit');
+          for (const e of ul.querySelectorAll('.clip-edit')) e.remove();
+          if (open) return;
+          const row = document.createElement('li');
+          row.className = 'clip-edit';
+          const picker = clipFieldBoxes(destClipFields(d));
+          const save = Object.assign(document.createElement('button'), { className: 'primary', textContent: 'Save' });
+          const note = Object.assign(document.createElement('div'), { className: 'small muted', textContent: 'Ticked columns are added to the table if missing. Unticked ones stay in your table but are no longer filled.' });
+          save.onclick = async () => {
+            save.disabled = true;
+            try { await send('setClipFields', { id: d.id, keys: readClipFieldBoxes(picker) }); await refresh(); show('manage'); status($('manage-status'), `✓ Columns updated for “${d.name}”.`, 'ok'); }
+            catch (e) { status($('manage-status'), e.message, 'err'); save.disabled = false; }
+          };
+          row.append(picker, note, save);
+          li.after(row);
+        };
+        extra.push(cols);
+      }
     }
     li.append(name, ...extra, use, ren, del);
     ul.append(li);
@@ -636,7 +683,12 @@ $('btn-resolve').addEventListener('click', async () => {
       box.append(l);
       box.append(Object.assign(document.createElement('div'), { className: 'small muted', textContent: 'How should clips fill this table?' }));
       box.append(choice('baseMode', 'columns', '✍️ Use this table’s own columns: a form with your columns appears when you clip (pre-filled where possible)', true));
-      box.append(choice('baseMode', 'clip', '➕ Add clip columns: adds URL, Content, Note, Tags, Clipped at, Clipped by, Source, Attachments', false));
+      box.append(choice('baseMode', 'clip', '➕ Add clip columns: the page title plus the columns you tick below are added and filled automatically', false));
+      const picker = clipFieldBoxes(DEFAULT_CLIP_FIELDS);
+      picker.id = 'add-clip-fields';
+      picker.hidden = true;
+      box.append(picker);
+      for (const r of box.querySelectorAll('input[name="baseMode"]')) r.addEventListener('change', () => { picker.hidden = document.querySelector('input[name="baseMode"]:checked')?.value !== 'clip'; });
     } else if (resolved.kind === 'board') {
       box.append(Object.assign(document.createElement('div'), { className: 'small muted', textContent: '🧩 Each clip becomes a card below the existing content.' }));
     }
@@ -658,7 +710,8 @@ $('btn-add').addEventListener('click', async () => {
     const target = document.querySelector('input[name="target"]:checked')?.value;
     const tableId = $('add-table')?.value;
     const baseMode = document.querySelector('input[name="baseMode"]:checked')?.value;
-    const dest = await send('addDestination', { resolved, choice: { name: $('add-name').value.trim(), target, tableId, baseMode } });
+    const clipFields = $('add-clip-fields') ? readClipFieldBoxes($('add-clip-fields')) : undefined;
+    const dest = await send('addDestination', { resolved, choice: { name: $('add-name').value.trim(), target, tableId, baseMode, clipFields } });
     resolved = null;
     $('add-link').value = '';
     $('add-options').hidden = true;

@@ -105,3 +105,13 @@ test('whiteboard card placement and limits', () => {
   assert.equal(node.composite_shape.type, 'round_rect');
   assert.ok(node.height >= 120);
 });
+
+test('planBaseFields only creates the clip columns you picked', async () => {
+  const { planBaseFields: plan, ALL_CLIP_FIELDS } = await import('../extension/lib/format.js');
+  const { fieldMap, toCreate } = plan([{ field_name: 'Name', type: 1, is_primary: true }], ['url', 'content']);
+  assert.deepEqual(Object.keys(fieldMap).sort(), ['content', 'title', 'url']);
+  assert.deepEqual(toCreate.map((f) => f.field_name), ['URL', 'Content']);
+  const r = baseRecordFields({ kind: 'page', title: 'T', url: 'https://x.io', selection: 'S', note: 'N', tags: ['a'], at: new Date() }, { name: 'Me' }, fieldMap);
+  assert.deepEqual(Object.keys(r).sort(), ['Content', 'Name', 'URL']); // no note/tags/date/author
+  assert.equal(plan([], ALL_CLIP_FIELDS).toCreate.length, 9);
+});
