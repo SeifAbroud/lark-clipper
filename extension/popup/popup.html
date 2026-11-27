@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Lark Clipper</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <img src="../icons/icon32.png" alt="" width="22" height="22" />
+    <h1>Lark Clipper</h1>
+    <span id="user" class="user"></span>
+  </header>
+
+  <!-- Setup: connect to an organization -->
+  <section id="view-config" hidden>
+    <div class="row between">
+      <h2>Connect to your organization</h2>
+      <button id="btn-settings-back" class="link" hidden>← Back</button>
+    </div>
+    <div class="tabs" role="tablist">
+      <button id="tab-server" class="tab active" role="tab">My team has a server URL</button>
+      <button id="tab-direct" class="tab" role="tab">Just me</button>
+    </div>
+
+    <div id="pane-server">
+      <p class="muted small">Paste the Lark Clipper server URL your admin shared with you.</p>
+      <label class="field"><span>Server URL</span><input id="s-server" placeholder="https://lark-clipper-auth.yourteam.workers.dev" /></label>
+    </div>
+
+    <div id="pane-direct" hidden>
+      <p class="muted small">Use your own Lark/Feishu app. No server needed; the App Secret stays in this browser. Best for one person; teams should use a server.</p>
+      <label class="field"><span>Platform</span>
+        <select id="s-region"><option value="lark">Lark (larksuite.com)</option><option value="feishu">Feishu 飞书 (feishu.cn)</option></select>
+      </label>
+      <label class="field"><span>App ID</span><input id="s-appid" placeholder="cli_…" /></label>
+      <label class="field"><span>App Secret</span><input id="s-secret" type="password" placeholder="••••••••" autocomplete="off" /></label>
+    </div>
+
+    <button id="btn-save-settings" class="primary wide">Connect</button>
+    <p id="settings-status" class="status"></p>
+
+    <details class="admin">
+      <summary>Setting this up for your organization?</summary>
+      <p class="small">Your Lark app needs this <strong>Redirect URL</strong> (Security Settings):</p>
+      <code class="copy" id="redirect-uri"></code>
+      <p class="small">Extension ID (for the server’s <code>ALLOWED_EXTENSION_IDS</code>):</p>
+      <code class="copy" id="ext-id"></code>
+      <p class="small"><a id="guide-link" target="_blank">Read the 10-minute admin setup guide →</a></p>
+    </details>
+    <p id="settings-current" class="small muted"></p>
+    <button id="btn-disconnect" class="link small" hidden>Disconnect this browser</button>
+  </section>
+
+  <!-- Sign in -->
+  <section id="view-signin" hidden>
+    <p>Sign in with your <span class="region-name">Lark</span> account to clip into your docs, Base tables and whiteboards.</p>
+    <button id="btn-signin" class="primary wide">Sign in with <span class="region-name">Lark</span></button>
+    <p id="signin-status" class="status"></p>
+    <button id="btn-to-settings" class="link small">Connection settings</button>
+  </section>
+
+  <!-- Clip -->
+  <section id="view-clip" hidden>
+    <label class="field">
+      <span>Clip to</span>
+      <div class="row">
+        <select id="dest-select"></select>
+        <button id="btn-manage" class="icon" title="Manage destinations">⚙︎</button>
+      </div>
+    </label>
+    <div id="standard-form">
+      <label class="field"><span>Title</span><input id="f-title" /></label>
+      <label class="field"><span>Selected text</span>
+        <textarea id="f-selection" rows="4" placeholder="Nothing selected — the page link and description will be saved"></textarea>
+      </label>
+      <label class="field"><span>Note</span><textarea id="f-note" rows="2" placeholder="Why it matters…"></textarea></label>
+      <label class="field"><span>Tags</span><input id="f-tags" placeholder="research, ideas" /></label>
+      <label class="check"><input type="checkbox" id="f-shot" /> Include a screenshot of the visible page</label>
+    </div>
+    <div id="columns-form" hidden>
+      <p id="columns-status" class="small muted">Loading columns…</p>
+      <div id="columns-fields"></div>
+      <p id="columns-skipped" class="small muted"></p>
+    </div>
+    <button id="btn-clip" class="primary wide">Clip</button>
+    <p id="clip-status" class="status"></p>
+    <p class="muted small hint">Tip: right-click anything → “Clip to Lark”, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>.</p>
+  </section>
+
+  <!-- Manage destinations -->
+  <section id="view-manage" hidden>
+    <div class="row between">
+      <h2>Destinations</h2>
+      <button id="btn-back" class="link">← Back</button>
+    </div>
+    <ul id="dest-list" class="dest-list"></ul>
+
+    <h3>Add a destination</h3>
+    <p class="muted small">Paste a link to a Lark doc, Base table, whiteboard, or a wiki page that holds one.</p>
+    <div class="row">
+      <input id="add-link" placeholder="https://…larksuite.com/…" />
+      <button id="btn-resolve">Check</button>
+    </div>
+    <div id="add-options" hidden>
+      <label class="field"><span>Name</span><input id="add-name" /></label>
+      <div id="add-choices"></div>
+      <button id="btn-add" class="primary wide">Add destination</button>
+    </div>
+    <p id="manage-status" class="status"></p>
+
+    <div class="footer">
+      <span id="footer-user" class="muted small"></span>
+      <span>
+        <button id="btn-settings" class="link small">Settings</button>
+        <button id="btn-signout" class="link small">Sign out</button>
+      </span>
+    </div>
+  </section>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

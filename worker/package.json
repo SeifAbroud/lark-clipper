@@ -1,0 +1,14 @@
+{
+  "name": "lark-clipper-auth",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "Auth server for the Lark Clipper browser extension (keeps the Lark App Secret off users' machines).",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

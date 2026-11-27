@@ -1,0 +1,24 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --test
+      - name: Check manifest version matches tag
+        run: |
+          V=$(node -p "require('./extension/manifest.json').version")
+          [ "v$V" = "${GITHUB_REF_NAME}" ] || { echo "manifest version $V != tag ${GITHUB_REF_NAME}"; exit 1; }
+      - name: Zip extension
+        run: cd extension && zip -r "../lark-clipper-${GITHUB_REF_NAME}.zip" . -x '.*'
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: lark-clipper-*.zip
+          generate_release_notes: true

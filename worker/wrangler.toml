@@ -1,0 +1,17 @@
+name = "lark-clipper-auth"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Your Lark/Feishu app's App ID (Developer Console → Credentials & Basic Info)
+LARK_APP_ID = "cli_XXXXXXXXXXXXXXXX"
+# "lark" for larksuite.com, "feishu" for feishu.cn
+LARK_REGION = "lark"
+# Optional: your organization's name, shown to teammates in the extension
+ORG_NAME = ""
+# Chrome extension IDs allowed to sign in through this server (comma-separated).
+# Default = the official Lark Clipper ID from the Chrome Web Store.
+ALLOWED_EXTENSION_IDS = "OFFICIAL_EXTENSION_ID"
+
+# The App Secret is NOT stored here. Either the Deploy button asks for it
+# (from .dev.vars.example), or run:  npx wrangler secret put LARK_APP_SECRET
