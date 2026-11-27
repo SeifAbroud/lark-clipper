@@ -29,12 +29,7 @@ grep -rn "SeifAbroud\|OFFICIAL_EXTENSION_ID" --exclude-dir=.git .
 > **Your own org's existing server:** add the store ID to its `ALLOWED_EXTENSION_IDS` (keep your dev ID too). Also add `https://<STORE_ID>.chromiumapp.org/` to your Lark app's redirect URLs.
 
 ## 2. Releases
-`.github/workflows/release.yml` builds `lark-clipper-<version>.zip` whenever you push a tag like `v0.2.0`, and attaches it to a GitHub Release. People can load the zip manually, and you can upload the same zip to the Web Store.
-
-```bash
-# bump "version" in extension/manifest.json, then:
-git commit -am "v0.2.0" && git tag v0.2.0 && git push --follow-tags
-```
+Bump `"version"` in `extension/manifest.json`, add an entry to `CHANGELOG.md`, and push to `main`. The **Release** workflow runs the tests, creates the `vX.Y.Z` tag and a GitHub Release, and attaches `lark-clipper-vX.Y.Z.zip`. You can upload the same zip to the Chrome Web Store. You can also start it by hand: **Actions → Release → Run workflow**.
 
 ## 3. Private pre-connected team build (optional)
 Set `DEFAULT_SERVER_URL` in `extension/config.js` to your org's worker. Teammates then just click **Sign in**, with nothing to paste. Don't publish that build publicly.

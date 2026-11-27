@@ -1,24 +1,37 @@
 name: Release
+# Publishes a GitHub Release (and creates the vX.Y.Z tag) whenever the
+# version in extension/manifest.json changes on main. Can also be run by hand.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['extension/manifest.json']
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node --test
-      - name: Check manifest version matches tag
+      - name: Read version
+        id: v
+        run: echo "tag=v$(node -p "require('./extension/manifest.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Skip if this version is already released
+        id: exists
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          V=$(node -p "require('./extension/manifest.json').version")
-          [ "v$V" = "${GITHUB_REF_NAME}" ] || { echo "manifest version $V != tag ${GITHUB_REF_NAME}"; exit 1; }
+          if gh release view "${{ steps.v.outputs.tag }}" >/dev/null 2>&1; then echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
       - name: Zip extension
-        run: cd extension && zip -r "../lark-clipper-${GITHUB_REF_NAME}.zip" . -x '.*'
+        if: steps.exists.outputs.skip == 'false'
+        run: cd extension && zip -r "../lark-clipper-${{ steps.v.outputs.tag }}.zip" . -x '.*'
       - uses: softprops/action-gh-release@v2
+        if: steps.exists.outputs.skip == 'false'
         with:
+          tag_name: ${{ steps.v.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Lark Clipper ${{ steps.v.outputs.tag }}
           files: lark-clipper-*.zip
           generate_release_notes: true
