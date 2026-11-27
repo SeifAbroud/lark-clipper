@@ -1,4 +1,5 @@
-import { editableFields, skippedFields, sourceFor, prefillValue, FT } from '../lib/columns.js';
+import { editableFields, skippedFields, planSources, prefillValue, valueFromText, FT } from '../lib/columns.js';
+import { getDraft, saveDraft, clearDraft, newDraft, onDraftChange } from '../lib/draft.js';
 
 const $ = (id) => document.getElementById(id);
 const TYPE_ICON = { doc: '📄', base: '🗂', board: '🧩' };
@@ -142,23 +143,44 @@ $('dest-select').addEventListener('change', async (e) => {
   await renderFormForDest();
 });
 
-// ── "Use this table's columns" form ──
+// ── "Use this table's columns" form, backed by an auto-saved draft ──
 
+// Popup closes when you click the page; the side panel (or a tab) stays open.
+const IS_POPUP = chrome.extension.getViews({ type: 'popup' }).includes(window);
 const currentDest = () => state?.destinations.find((d) => d.id === $('dest-select').value);
+const isFormDest = (d) => d?.type === 'base' && d.baseMode === 'columns';
 const SOURCE_LABEL = { title: 'page title', url: 'page link', selection: 'selected text', note: 'note', domain: 'website', date: 'now', me: 'you', tags: 'tags' };
+let draft = null;          // saved draft for the current destination, or null
+let ownWrites = new Set(); // updatedAt stamps of drafts this window saved (to ignore our own change events)
+
+async function activeTab() {
+  const [t] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  return t || tab;
+}
+
+function pageSources() {
+  let domain = '';
+  try { domain = new URL(page.url).hostname.replace(/^www\./, ''); } catch {}
+  return {
+    title: page.title || '', url: page.url || '', selection: page.selection || '', note: '', domain, tags: [],
+    date: Date.now(), me: !!columns?.user?.open_id, screenshot: false,
+  };
+}
 
 async function renderFormForDest() {
   const d = currentDest();
-  const colMode = d?.type === 'base' && d.baseMode === 'columns';
-  $('standard-form').hidden = colMode;
-  $('columns-form').hidden = !colMode;
-  if (!colMode) return;
+  const formMode = isFormDest(d);
+  $('standard-form').hidden = formMode;
+  $('columns-form').hidden = !formMode;
+  $('btn-clip').textContent = formMode ? 'Send to Lark' : 'Clip';
+  $('btn-panel').hidden = !formMode || !IS_POPUP;
+  if (!formMode) return;
 
-  const box = $('columns-fields');
-  box.innerHTML = '';
+  $('columns-fields').innerHTML = '';
   $('columns-skipped').textContent = '';
-  status($('columns-status'), 'Loading columns…');
+  $('draft-bar').hidden = true;
   $('columns-status').className = 'small muted';
+  $('columns-status').textContent = 'Loading columns…';
   try {
     const res = await send('baseColumns', { destId: d.id });
     if (currentDest()?.id !== d.id) return; // switched while loading
@@ -168,50 +190,86 @@ async function renderFormForDest() {
     return;
   }
   $('columns-status').textContent = '';
-  const sources = {
-    title: page.title, url: page.url, selection: page.selection || page.description || '',
-    note: '', domain: (() => { try { return new URL(page.url).hostname.replace(/^www\./, ''); } catch { return ''; } })(),
-    tags: [], date: Date.now(), me: !!columns.user?.open_id, screenshot: true,
-  };
-  for (const f of editableFields(columns.fields)) box.append(renderColumn(f, sourceFor(f, columns.mapping), sources));
-  const skipped = skippedFields(columns.fields);
-  if (skipped.length) $('columns-skipped').textContent = `Not editable here (formulas, links, auto fields…): ${skipped.join(', ')}`;
+  draft = await getDraft(d.id);
+  renderColumnsForm();
 }
 
-function toLocalInput(ms) {
-  const d = new Date(ms);
+function renderColumnsForm() {
+  const box = $('columns-fields');
+  box.innerHTML = '';
+  const fields = editableFields(columns.fields);
+  let values = {};
+  let plan = {};
+  if (draft) values = draft.values || {};
+  else {
+    const sources = pageSources();
+    plan = planSources(columns.fields, columns.mapping, sources);
+    for (const f of fields) values[f.field_name] = prefillValue(f, plan[f.field_name], sources);
+  }
+  for (const f of fields) box.append(renderColumn(f, values[f.field_name], plan[f.field_name]));
+  renderDraftBar();
+  const skipped = skippedFields(columns.fields);
+  $('columns-skipped').textContent = skipped.length ? `Not editable here (formulas, links, auto fields…): ${skipped.join(', ')}` : '';
+}
+
+function renderDraftBar() {
+  const bar = $('draft-bar');
+  if (!draft) { bar.hidden = true; return; }
+  bar.hidden = false;
+  let host = '';
+  try { host = new URL(draft.page.url).hostname.replace(/^www\./, ''); } catch {}
+  const n = draft.images?.length || 0;
+  $('draft-info').textContent = `📝 Draft saved${host ? ` · from ${host}` : ''}${n ? ` · ${n} image${n > 1 ? 's' : ''}` : ''}`;
+}
+
+function toLocalInput(v) {
+  if (typeof v === 'string') return v;
+  const d = new Date(v);
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-function renderColumn(f, source, sources) {
-  const v = prefillValue(f, source, sources);
+const GRABBABLE = new Set([FT.TEXT, FT.NUMBER, FT.PHONE, FT.URL, FT.MULTI, FT.SELECT]);
+
+function renderColumn(f, v, source) {
   const wrap = document.createElement('div');
   wrap.className = 'field';
   wrap.dataset.name = f.field_name;
   wrap.dataset.type = f.type;
+  const head = document.createElement('div');
+  head.className = 'field-head';
   const label = document.createElement('span');
   label.textContent = f.field_name;
   if (f.is_primary) label.append(Object.assign(document.createElement('span'), { className: 'star', textContent: ' ★' }));
-  if (source && SOURCE_LABEL[source] && f.type !== FT.ATTACHMENT) label.append(Object.assign(document.createElement('span'), { className: 'hint-src', textContent: `← ${SOURCE_LABEL[source]}` }));
-  wrap.append(label);
+  if (source && SOURCE_LABEL[source]) label.append(Object.assign(document.createElement('span'), { className: 'hint-src', textContent: `← ${SOURCE_LABEL[source]}` }));
+  head.append(label);
+  if (GRABBABLE.has(f.type)) {
+    const grab = Object.assign(document.createElement('button'), { className: 'grab', type: 'button', textContent: '⤓ selection', title: 'Put the text you selected on the page into this column' });
+    grab.onclick = () => grabSelection(wrap, f);
+    head.append(grab);
+  }
+  if (f.type === FT.ATTACHMENT) {
+    const shot = Object.assign(document.createElement('button'), { className: 'grab', type: 'button', textContent: '📷 screenshot', title: 'Add a screenshot of the visible page to this column' });
+    shot.onclick = () => addScreenshot(f.field_name, shot);
+    head.append(shot);
+  }
+  wrap.append(head);
 
   let input;
   const opts = (f.property?.options || []).map((o) => o.name);
   switch (f.type) {
     case FT.TEXT:
-      input = document.createElement(source === 'selection' || source === 'note' || /desc|note|content|comment|summary/i.test(f.field_name) ? 'textarea' : 'input');
+      input = document.createElement(source === 'selection' || source === 'note' || /desc|note|content|comment|summary|message|text/i.test(f.field_name) ? 'textarea' : 'input');
       if (input.tagName === 'TEXTAREA') input.rows = 3;
-      input.value = v;
       break;
-    case FT.NUMBER: input = Object.assign(document.createElement('input'), { type: 'number', step: 'any', value: v }); break;
-    case FT.PHONE: input = Object.assign(document.createElement('input'), { type: 'tel', value: v }); break;
-    case FT.URL: input = Object.assign(document.createElement('input'), { type: 'url', value: v, placeholder: 'https://…' }); break;
-    case FT.DATE: input = Object.assign(document.createElement('input'), { type: 'datetime-local', value: v ? toLocalInput(v) : '' }); break;
+    case FT.NUMBER: input = Object.assign(document.createElement('input'), { type: 'number', step: 'any' }); break;
+    case FT.PHONE: input = Object.assign(document.createElement('input'), { type: 'tel' }); break;
+    case FT.URL: input = Object.assign(document.createElement('input'), { type: 'url', placeholder: 'https://…' }); break;
+    case FT.DATE: input = Object.assign(document.createElement('input'), { type: 'datetime-local' }); break;
     case FT.SELECT:
       input = document.createElement('select');
       input.append(new Option('—', ''));
-      for (const o of opts) input.append(new Option(o, o, false, o === v));
+      for (const o of opts) input.append(new Option(o, o));
       break;
     case FT.MULTI: {
       input = document.createElement('div');
@@ -220,52 +278,200 @@ function renderColumn(f, source, sources) {
       for (const o of opts) {
         const c = document.createElement('label');
         c.className = 'chip';
-        const cb = Object.assign(document.createElement('input'), { type: 'checkbox', value: o, checked: v.includes(o) });
-        c.append(cb, document.createTextNode(o));
+        c.append(Object.assign(document.createElement('input'), { type: 'checkbox', value: o }), document.createTextNode(o));
         chips.append(c);
       }
-      const extra = Object.assign(document.createElement('input'), { placeholder: opts.length ? 'Other (comma-separated)' : 'Values (comma-separated)', value: v.filter((x) => !opts.includes(x)).join(', ') });
+      const extra = Object.assign(document.createElement('input'), { placeholder: opts.length ? 'Other (comma-separated)' : 'Values (comma-separated)' });
       extra.dataset.role = 'extra';
       input.append(chips, extra);
       break;
     }
     case FT.CHECKBOX:
-    case FT.USER:
-    case FT.ATTACHMENT: {
+    case FT.USER: {
       input = document.createElement('label');
       input.className = 'check';
-      const cb = Object.assign(document.createElement('input'), { type: 'checkbox', checked: !!v });
-      const text = f.type === FT.USER ? `Me${columns.user?.name ? ` (${columns.user.name})` : ''}` : f.type === FT.ATTACHMENT ? 'Attach a screenshot of the visible page' : 'Yes';
+      const cb = Object.assign(document.createElement('input'), { type: 'checkbox' });
+      const text = f.type === FT.USER ? `Me${columns.user?.name ? ` (${columns.user.name})` : ''}` : 'Yes';
       input.append(cb, document.createTextNode(' ' + text));
-      if (f.type === FT.USER && !columns.user?.open_id) { cb.disabled = true; cb.checked = false; }
+      if (f.type === FT.USER && !columns.user?.open_id) cb.disabled = true;
       break;
     }
+    case FT.ATTACHMENT:
+      input = document.createElement('div');
+      input.className = 'thumbs';
+      break;
     default: return document.createDocumentFragment();
   }
-  input.classList?.add('col-input');
   wrap.append(input);
+  setFieldValue(wrap, v);
+  wrap.addEventListener('input', () => scheduleSave(wrap));
+  wrap.addEventListener('change', () => scheduleSave(wrap));
   return wrap;
 }
 
-function readColumns() {
-  const values = {};
-  let screenshot = false;
-  for (const w of $('columns-fields').querySelectorAll('.field[data-name]')) {
-    const type = Number(w.dataset.type);
-    const name = w.dataset.name;
-    if (type === FT.MULTI) {
-      const picked = [...w.querySelectorAll('.chips input:checked')].map((c) => c.value);
-      const extra = w.querySelector('input[data-role="extra"]').value.split(',').map((s) => s.trim()).filter(Boolean);
-      values[name] = [...new Set([...picked, ...extra])];
-    } else if (type === FT.CHECKBOX || type === FT.USER || type === FT.ATTACHMENT) {
-      values[name] = w.querySelector('input[type="checkbox"]').checked;
-      if (type === FT.ATTACHMENT && values[name]) screenshot = true;
-    } else {
-      const el = w.querySelector('input, textarea, select');
-      values[name] = el.value;
-    }
+function setFieldValue(w, v) {
+  const type = Number(w.dataset.type);
+  if (type === FT.MULTI) {
+    const arr = Array.isArray(v) ? v : [];
+    const opts = [];
+    for (const cb of w.querySelectorAll('.chips input')) { cb.checked = arr.includes(cb.value); opts.push(cb.value); }
+    w.querySelector('input[data-role="extra"]').value = arr.filter((x) => !opts.includes(x)).join(', ');
+  } else if (type === FT.CHECKBOX || type === FT.USER) {
+    const cb = w.querySelector('input[type="checkbox"]');
+    cb.checked = !!v && !cb.disabled;
+  } else if (type === FT.ATTACHMENT) {
+    renderThumbs(w);
+  } else if (type === FT.DATE) {
+    w.querySelector('input').value = v ? toLocalInput(v) : '';
+  } else {
+    const el = w.querySelector('input, textarea, select');
+    if (el.tagName === 'SELECT' && v && ![...el.options].some((o) => o.value === v)) el.append(new Option(v, v));
+    el.value = v ?? '';
   }
-  return { values, screenshot };
+}
+
+function readField(w) {
+  const type = Number(w.dataset.type);
+  if (type === FT.MULTI) {
+    const picked = [...w.querySelectorAll('.chips input:checked')].map((c) => c.value);
+    const extra = w.querySelector('input[data-role="extra"]').value.split(',').map((s) => s.trim()).filter(Boolean);
+    return [...new Set([...picked, ...extra])];
+  }
+  if (type === FT.CHECKBOX || type === FT.USER) return w.querySelector('input[type="checkbox"]').checked;
+  if (type === FT.ATTACHMENT) return undefined;
+  return w.querySelector('input, textarea, select').value;
+}
+
+function readAll() {
+  const values = {};
+  for (const w of $('columns-fields').querySelectorAll('.field[data-name]')) {
+    const v = readField(w);
+    if (v !== undefined) values[w.dataset.name] = v;
+  }
+  return values;
+}
+
+function renderThumbs(w) {
+  const box = w.querySelector('.thumbs');
+  box.innerHTML = '';
+  const imgs = (draft?.images || []).filter((i) => i.field === w.dataset.name);
+  if (!imgs.length) { box.append(Object.assign(document.createElement('span'), { className: 'small muted', textContent: 'Right-click an image → Add image to…, or use 📷' })); return; }
+  for (const i of imgs) {
+    const t = document.createElement('div');
+    t.className = 'thumb';
+    const im = Object.assign(document.createElement('img'), { src: i.dataUrl, alt: i.name, title: i.name });
+    const x = Object.assign(document.createElement('button'), { type: 'button', textContent: '×', title: 'Remove' });
+    x.onclick = () => mutateDraft((d) => { d.images = d.images.filter((m) => m.id !== i.id); });
+    t.append(im, x);
+    box.append(t);
+  }
+}
+
+/** Load the latest draft from storage, change it, save it, refresh the UI. */
+async function mutateDraft(fn) {
+  const d = currentDest();
+  let cur = (await getDraft(d.id)) || { ...newDraft(page), values: readAll() };
+  fn(cur);
+  cur = await saveDraft(d.id, cur);
+  ownWrites.add(cur.updatedAt);
+  draft = cur;
+  renderDraftBar();
+  for (const w of $('columns-fields').querySelectorAll('.field[data-type="17"]')) renderThumbs(w);
+}
+
+const saveTimers = new Map();
+function scheduleSave(w) {
+  clearTimeout(saveTimers.get(w.dataset.name));
+  saveTimers.set(w.dataset.name, setTimeout(() => {
+    const v = readField(w);
+    if (v !== undefined) mutateDraft((d) => { d.values[w.dataset.name] = v; });
+  }, 250));
+}
+async function flushSaves() {
+  if (!saveTimers.size) return;
+  for (const t of saveTimers.values()) clearTimeout(t);
+  saveTimers.clear();
+  const values = readAll();
+  await mutateDraft((d) => { d.values = { ...d.values, ...values }; });
+}
+
+async function grabSelection(w, f) {
+  const st = $('clip-status');
+  try {
+    const t = await activeTab();
+    const info = await send('pageInfo', { tabId: t.id });
+    const text = (info.selection || '').trim();
+    if (!text) return status(st, 'Select some text on the page first, then click ⤓.', 'err');
+    const next = valueFromText(f, text, readField(w));
+    setFieldValue(w, next);
+    await mutateDraft((d) => { d.values[f.field_name] = next; if (!d.page.url) d.page = { title: info.title || '', url: info.url || '' }; });
+    status(st, `Added to “${f.field_name}”.`, 'ok');
+  } catch (e) {
+    status(st, e.message, 'err');
+  }
+}
+
+async function addScreenshot(field, btn) {
+  const st = $('clip-status');
+  btn.disabled = true;
+  try {
+    await flushSaves();
+    const t = await activeTab();
+    await send('draftAdd', { tabId: t.id, kind: 'shot', field });
+    draft = await getDraft(currentDest().id);
+    renderColumnsForm();
+    status(st, `Screenshot added to “${field}”.`, 'ok');
+  } catch (e) {
+    status(st, e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Background (right-click "Add … to") changed the draft → show it.
+onDraftChange((destId, next) => {
+  if (!columns || destId !== currentDest()?.id) return;
+  if (next && ownWrites.has(next.updatedAt)) return;
+  draft = next;
+  const focused = document.activeElement?.closest?.('.field[data-name]');
+  if (!next) { renderColumnsForm(); return; }
+  for (const w of $('columns-fields').querySelectorAll('.field[data-name]')) {
+    if (w === focused) continue;
+    const v = next.values?.[w.dataset.name];
+    if (Number(w.dataset.type) === FT.ATTACHMENT || v !== undefined) setFieldValue(w, v);
+  }
+  renderDraftBar();
+});
+
+$('btn-discard').addEventListener('click', async () => {
+  const d = currentDest();
+  await clearDraft(d.id);
+  draft = null;
+  const t = await activeTab();
+  if (t) { try { const info = await send('pageInfo', { tabId: t.id }); page = { title: info.title || t.title || '', url: info.url || t.url || '', selection: (info.selection || '').trim() }; } catch {} }
+  renderColumnsForm();
+  status($('clip-status'), 'Draft discarded.', '');
+});
+
+$('btn-panel').addEventListener('click', async () => {
+  try {
+    await flushSaves();
+    await chrome.sidePanel.open({ windowId: tab.windowId });
+    window.close();
+  } catch (e) {
+    status($('clip-status'), 'Side panel needs Chrome 116 or newer.', 'err');
+  }
+});
+
+// In the side panel, follow the active tab while there's no draft yet.
+if (!IS_POPUP) {
+  chrome.tabs.onActivated.addListener(async () => {
+    if (draft || !columns) return;
+    const t = await activeTab();
+    tab = t;
+    try { const info = await send('pageInfo', { tabId: t.id }); page = { title: info.title || t.title || '', url: info.url || t.url || '', selection: (info.selection || '').trim() }; } catch {}
+    if (isFormDest(currentDest())) renderColumnsForm();
+  });
 }
 
 $('btn-clip').addEventListener('click', async () => {
@@ -273,16 +479,19 @@ $('btn-clip').addEventListener('click', async () => {
   const st = $('clip-status');
   if (!tab) return status(st, 'No active tab.', 'err');
   btn.disabled = true;
-  status(st, 'Clipping…');
+  status(st, 'Sending…');
   try {
     const d = currentDest();
-    let payload;
-    if (d?.type === 'base' && d.baseMode === 'columns') {
+    let res;
+    if (isFormDest(d)) {
       if (!columns || columns.destId !== d.id) throw new Error('Columns are still loading…');
-      const { values, screenshot } = readColumns();
-      payload = { tabId: tab.id, destId: d.id, title: page.title, selection: page.selection, screenshot, columnValues: values };
+      // Save exactly what's on screen, then send the draft.
+      const values = readAll();
+      await mutateDraft((x) => { x.values = values; if (!x.page.url) x.page = { title: page.title, url: page.url }; });
+      res = await send('sendDraft', { destId: d.id });
+      draft = null;
     } else {
-      payload = {
+      res = await send('clip', {
         tabId: tab.id,
         destId: $('dest-select').value,
         title: $('f-title').value.trim(),
@@ -290,11 +499,10 @@ $('btn-clip').addEventListener('click', async () => {
         note: $('f-note').value.trim(),
         tags: $('f-tags').value,
         screenshot: $('f-shot').checked,
-      };
+      });
     }
-    const res = await send('clip', payload);
     st.className = 'status ok';
-    st.textContent = `✓ Clipped to ${res.destName}. `;
+    st.textContent = `✓ Sent to ${res.destName}. `;
     const a = document.createElement('a');
     a.href = res.url; a.target = '_blank'; a.textContent = 'Open';
     st.append(a);
@@ -302,9 +510,13 @@ $('btn-clip').addEventListener('click', async () => {
       const w = document.createElement('div');
       w.className = 'muted'; w.textContent = res.warnings.join(' ');
       st.append(w);
-    } else {
-      setTimeout(() => window.close(), 1800);
     }
+    if (isFormDest(d)) {
+      columns.mapping = (await send('getState')).destinations.find((x) => x.id === d.id)?.mapping || columns.mapping;
+      page.selection = '';
+      renderColumnsForm(); // fresh, empty form for the next record
+    }
+    if (IS_POPUP && !res.warnings?.length) setTimeout(() => window.close(), 1800);
   } catch (e) {
     status(st, e.message, 'err');
     if (e.notSignedIn) setTimeout(refresh, 1200);
@@ -464,6 +676,7 @@ $('btn-add').addEventListener('click', async () => {
 (async () => {
   try {
     if (location.hash === '#setup' || location.hash === '#manage') document.body.classList.add('page');
+    if (!chrome.extension.getViews({ type: 'popup' }).includes(window)) document.body.classList.add('wide');
     await refresh();
     if (state?.signedIn) await prefill();
   } catch (e) {

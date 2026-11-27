@@ -79,13 +79,20 @@
       <label class="check"><input type="checkbox" id="f-shot" /> Include a screenshot of the visible page</label>
     </div>
     <div id="columns-form" hidden>
+      <div id="draft-bar" class="draft-bar" hidden>
+        <span id="draft-info"></span>
+        <button id="btn-discard" class="link small" type="button">Discard</button>
+      </div>
       <p id="columns-status" class="small muted">Loading columns…</p>
       <div id="columns-fields"></div>
       <p id="columns-skipped" class="small muted"></p>
     </div>
-    <button id="btn-clip" class="primary wide">Clip</button>
+    <div class="row">
+      <button id="btn-clip" class="primary wide">Clip</button>
+      <button id="btn-panel" class="icon" title="Keep the form open in the side panel while you collect from the page" hidden>⇥ Panel</button>
+    </div>
     <p id="clip-status" class="status"></p>
-    <p class="muted small hint">Tip: right-click anything → “Clip to Lark”, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>.</p>
+    <p class="muted small hint">Tip: right-click anything → “Clip to Lark”. In a Base form: right-click → “Add selection/image to…” a column, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> to put the selection in the next empty column. Drafts save automatically.</p>
   </section>
 
   <!-- Manage destinations -->

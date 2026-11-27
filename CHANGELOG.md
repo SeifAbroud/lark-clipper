@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+- **Drafts for Base form mode:** collect several pieces from a page into one record (right-click → *Add selection / image / link / screenshot to → column*), then send. Drafts save automatically, so closing the popup loses nothing.
+- **Side panel:** the form can stay open next to the page while you collect (⇥ Panel, or it opens automatically when you add something).
+- **Selection goes to the first column** instead of the page title; ⤓ buttons pull the current selection into any column; `Alt+Shift+K` fills the next empty column.
+- Multiple attachment columns, each with its own images and screenshots.
+
 ## 0.3.1
 - Fixed extension ID (`oojdaheifjhjhgdemdagaedggocickin`) for every copy, so one redirect URL works for the whole team, including unpacked installs.
 - Install instructions from GitHub Releases.

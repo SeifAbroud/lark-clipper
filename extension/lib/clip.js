@@ -9,9 +9,9 @@ import { docPlan, baseRecordFields, nextBoardPosition, boardCardNode, BLOCK } fr
  *          linkUrl?, linkText?, imageUrl?, images: [{ blob, name }], at: Date }
  * Returns { warnings: string[], dest } — dest may be updated (e.g. refreshed Base field map).
  */
-export async function performClip(dest, clip, user, { columnValues } = {}) {
+export async function performClip(dest, clip, user, { columnValues, attachments } = {}) {
   if (dest.type === 'doc') return clipToDoc(dest, clip, user);
-  if (dest.type === 'base' && dest.baseMode === 'columns') return clipToBaseColumns(dest, clip, user, columnValues);
+  if (dest.type === 'base' && dest.baseMode === 'columns') return clipToBaseColumns(dest, clip, user, columnValues, attachments);
   if (dest.type === 'base') return clipToBase(dest, clip, user);
   if (dest.type === 'board') return clipToBoard(dest, clip, user);
   throw new Error(`Unknown destination type: ${dest.type}`);
@@ -47,25 +47,40 @@ async function clipToDoc(dest, clip, user) {
   return { warnings, dest };
 }
 
-/** Base table, "use this table's columns" mode. `columnValues` come from the popup form, or are auto-filled. */
-async function clipToBaseColumns(dest, clip, user, columnValues) {
+/**
+ * Base table, "use this table's columns" mode.
+ * `columnValues` come from the form/draft (or are auto-filled for quick clips).
+ * `attachments` = [{ field, blob, name }] from a draft; otherwise clip.images go to the first ticked attachment column.
+ */
+async function clipToBaseColumns(dest, clip, user, columnValues, attachments) {
   const warnings = [];
   const fields = await listAll(`/open-apis/bitable/v1/apps/${dest.appToken}/tables/${dest.tableId}/fields`, { page_size: 100 });
   const sources = clipSources(clip, user);
-  const raw = columnValues || autoValues(fields, dest.mapping || {}, sources);
-
+  const raw = columnValues ? { ...columnValues } : autoValues(fields, dest.mapping || {}, sources);
   const attachFields = editableFields(fields).filter((f) => f.type === FT.ATTACHMENT);
-  if (clip.images?.length && attachFields.length && !attachFields.some((f) => raw[f.field_name])) raw[attachFields[0].field_name] = true;
-  if (clip.images?.length && !attachFields.length) warnings.push('This table has no attachment column, so the image/screenshot wasn’t saved.');
 
+  const upload = async (img) => {
+    try { return await uploadMedia(img.blob, img.name, 'bitable_image', dest.appToken); }
+    catch (e) { warnings.push(`Attachment “${img.name}” wasn’t added: ${e.message}`); return null; }
+  };
+
+  const byField = {};
   const tokens = [];
-  if (attachFields.length) {
-    for (const img of clip.images || []) {
-      try { tokens.push(await uploadMedia(img.blob, img.name, 'bitable_image', dest.appToken)); }
-      catch (e) { warnings.push(`Attachment “${img.name}” wasn’t added: ${e.message}`); }
+  if (attachments?.length) {
+    for (const a of attachments) {
+      if (!attachFields.some((f) => f.field_name === a.field)) { warnings.push(`Column “${a.field}” no longer exists, so “${a.name}” wasn’t added.`); continue; }
+      const t = await upload(a);
+      if (t) (byField[a.field] ||= []).push(t);
+    }
+  } else if (clip.images?.length) {
+    if (!attachFields.length) warnings.push('This table has no attachment column, so the image/screenshot wasn’t saved.');
+    else {
+      if (!attachFields.some((f) => raw[f.field_name])) raw[attachFields[0].field_name] = true;
+      for (const img of clip.images) { const t = await upload(img); if (t) tokens.push(t); }
     }
   }
-  const record = columnRecord(fields, raw, { userOpenId: user?.open_id, attachmentTokens: tokens });
+
+  const record = columnRecord(fields, raw, { userOpenId: user?.open_id, attachmentTokens: tokens, attachmentsByField: byField });
   if (!Object.keys(record).length) throw new Error('Nothing to save: every column is empty.');
   await lark(`/open-apis/bitable/v1/apps/${dest.appToken}/tables/${dest.tableId}/records`, { method: 'POST', body: { fields: record } });
 

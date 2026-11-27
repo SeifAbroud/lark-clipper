@@ -81,13 +81,14 @@ export function prefillValue(field, source, sources) {
 
 /** All columns pre-filled — used by right-click quick clips (no form). */
 export function autoValues(fields, mapping, sources) {
+  const plan = planSources(fields, mapping, sources);
   const out = {};
-  for (const f of editableFields(fields)) out[f.field_name] = prefillValue(f, sourceFor(f, mapping), sources);
+  for (const f of editableFields(fields)) out[f.field_name] = prefillValue(f, plan[f.field_name], sources);
   return out;
 }
 
 /** Convert raw form values to Lark API record values. Empty values are skipped. */
-export function columnRecord(fields, raw, { userOpenId, attachmentTokens = [] } = {}) {
+export function columnRecord(fields, raw, { userOpenId, attachmentTokens = [], attachmentsByField = {} } = {}) {
   const out = {};
   let attached = false;
   for (const f of editableFields(fields)) {
@@ -124,7 +125,8 @@ export function columnRecord(fields, raw, { userOpenId, attachmentTokens = [] } 
         break;
       }
       case FT.ATTACHMENT:
-        if (v && !attached && attachmentTokens.length) { out[name] = attachmentTokens.map((t) => ({ file_token: t })); attached = true; }
+        if (attachmentsByField[name]?.length) out[name] = attachmentsByField[name].map((t) => ({ file_token: t }));
+        else if (v && !attached && attachmentTokens.length) { out[name] = attachmentTokens.map((t) => ({ file_token: t })); attached = true; }
         break;
       default: break;
     }
@@ -155,4 +157,52 @@ export function learnMapping(fields, raw, sources, prev = {}) {
     }
   }
   return mapping;
+}
+
+/**
+ * Which source fills which column. Learned choices win. Otherwise, when text is
+ * selected, the selection goes into the FIRST column (instead of the page title)
+ * and isn't duplicated into other "content" columns.
+ */
+export function planSources(fields, mapping = {}, sources = {}) {
+  const plan = {};
+  const hasSel = !!String(sources.selection || '').trim();
+  for (const f of editableFields(fields)) {
+    const learned = Object.prototype.hasOwnProperty.call(mapping, f.field_name);
+    let s = sourceFor(f, mapping);
+    if (!learned && hasSel) {
+      if (f.is_primary && f.type === FT.TEXT) s = 'selection';
+      else if (s === 'selection') s = null;
+    }
+    plan[f.field_name] = s;
+  }
+  return plan;
+}
+
+/** Values for a brand-new draft: only page facts (link, date, me, website) — content columns stay empty. */
+export function draftDefaults(fields, mapping, sources) {
+  const plan = planSources(fields, mapping, { ...sources, selection: '' });
+  const out = {};
+  for (const f of editableFields(fields)) {
+    const s = plan[f.field_name];
+    if (['url', 'date', 'me', 'domain'].includes(s) && f.type !== FT.ATTACHMENT) out[f.field_name] = prefillValue(f, s, sources);
+  }
+  return out;
+}
+
+/** Next text column that's still empty (primary first) — used by the quick-add shortcut. */
+export function firstEmptyTextField(fields, values = {}) {
+  return editableFields(fields).find((f) => f.type === FT.TEXT && !String(values[f.field_name] ?? '').trim()) || null;
+}
+
+/** Put a piece of selected text into a column, converting it to that column's kind of value. */
+export function valueFromText(field, text, current) {
+  const t = String(text || '').trim();
+  switch (field.type) {
+    case FT.NUMBER: { const m = t.replace(/\s/g, '').match(/-?\d+(?:[.,]\d+)?/); return m ? m[0].replace(',', '.') : current ?? ''; }
+    case FT.MULTI: return [...new Set([...(Array.isArray(current) ? current : []), ...t.split(/[,\n]/).map((x) => x.trim()).filter(Boolean)])];
+    case FT.SELECT: return t;
+    case FT.URL: return /^https?:\/\//i.test(t) ? t : current ?? '';
+    default: return t;
+  }
 }

@@ -2,8 +2,9 @@
 
 Each workflow is a few minutes of one-time setup, then one click (or `Alt+Shift+K`) every time.
 
-**Two things to know first**
+**Three things to know first**
 - **Form mode for Base tables:** when you add a Base, choose *"Use this table's own columns"*. When you clip, the popup shows your table's columns, pre-filled from the page.
+- **Build a record from several pieces:** right-click → *Add selection to → Name*, *Add image to → Photo*, *Add screenshot to → Proof*… Each piece goes into a **draft** shown in the side panel, which saves automatically. Fill the rest, then **Send to Lark**. The ⤓ button next to any column pulls in whatever you've selected on the page, and `Alt+Shift+K` drops the selection into the next empty column.
 - **Teach it once:** the form remembers where you put things. If you move the selected text into the *Name* column once, every later clip, including right-click quick clips, puts it there.
 
 | Workflow | Destination | Best for |

@@ -41,9 +41,9 @@ test('auto values → API record', () => {
   raw.Status = 'To read';
   raw.Rating = '4,5';
   const rec = columnRecord(fields, raw, { userOpenId: 'ou_1', attachmentTokens: ['ft1'] });
-  assert.equal(rec.Article, 'Big AI paper');
+  assert.equal(rec.Article, 'We show that…'); // selection → first column (hybrid)
   assert.deepEqual(rec.Link, { link: 'https://arxiv.org/x', text: 'https://arxiv.org/x' });
-  assert.equal(rec.Summary, 'We show that…');
+  assert.ok(!('Summary' in rec));
   assert.deepEqual(rec.Topics, ['AI']);
   assert.equal(rec.Added, 1764200000000);
   assert.deepEqual(rec.Owner, [{ id: 'ou_1' }]);
@@ -76,4 +76,39 @@ test('learnMapping remembers where the user put things', () => {
   assert.equal(next.Article, 'We show that…');
   assert.equal(next.Link, '');
   assert.equal(next.Files, true);
+});
+
+import { planSources, draftDefaults, firstEmptyTextField, valueFromText } from '../extension/lib/columns.js';
+
+test('hybrid: selection goes to the first column instead of the page title', () => {
+  const withSel = planSources(fields, {}, clipSources(clip, user));
+  assert.equal(withSel.Article, 'selection');
+  assert.equal(withSel.Summary, null);         // not duplicated
+  assert.equal(withSel.Link, 'url');
+  const noSel = planSources(fields, {}, clipSources({ ...clip, selection: '' }, user));
+  assert.equal(noSel.Article, 'title');
+  assert.equal(noSel.Summary, 'selection');
+  const learned = planSources(fields, { Article: 'title' }, clipSources(clip, user));
+  assert.equal(learned.Article, 'title');      // what the user taught wins
+});
+
+test('new drafts only pre-fill page facts', () => {
+  const d = draftDefaults(fields, {}, clipSources(clip, user));
+  assert.deepEqual(Object.keys(d).sort(), ['Added', 'Link', 'Owner']);
+  assert.equal(d.Link, 'https://arxiv.org/x');
+});
+
+test('next empty column + converting selected text', () => {
+  assert.equal(firstEmptyTextField(fields, {}).field_name, 'Article');
+  assert.equal(firstEmptyTextField(fields, { Article: 'x' }).field_name, 'Summary');
+  const f = (type) => ({ field_name: 'x', type });
+  assert.equal(valueFromText(f(FT.NUMBER), 'Price: 1 299,50 TND', ''), '1299.50');
+  assert.deepEqual(valueFromText(f(FT.MULTI), 'AI, ML', ['AI']), ['AI', 'ML']);
+  assert.equal(valueFromText(f(FT.URL), 'not a link', 'https://keep.me'), 'https://keep.me');
+  assert.equal(valueFromText(f(FT.TEXT), '  Seif Abroud \n'), 'Seif Abroud');
+});
+
+test('attachments by column', () => {
+  const rec = columnRecord(fields, { Article: 'x' }, { attachmentsByField: { Files: ['a', 'b'] } });
+  assert.deepEqual(rec.Files, [{ file_token: 'a' }, { file_token: 'b' }]);
 });
