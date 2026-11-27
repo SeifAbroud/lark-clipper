@@ -10,7 +10,7 @@
   <img alt="Chrome MV3" src="https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4">
 </p>
 
-<!-- Add a screenshot or GIF here: ![Lark Clipper](docs/images/popup-form.png) -->
+<p align="center"><img src="docs/images/popup.png" width="360" alt="Lark Clipper popup: pick a destination, edit the title, selected text, note and tags, then Clip"></p>
 
 ---
 
